@@ -2233,13 +2233,13 @@ def refresh_logged_in_shoonya():
 
 def read_existing_jkey_from_excel():
 
-    """Read LOGIN!B20 from the same open Excel workbook, including unsaved edits."""
+    """Read LOGIN!B30 from the same open Excel workbook, including unsaved edits."""
 
     global excel_book
     if excel_book is None:
         open_excel_workbook_first()
 
-    value = excel_book.sheets[SHEET_NAME].range("B20").value
+    value = excel_book.sheets[SHEET_NAME].range("B30").value
     return str(value).strip() if value is not None else ""
 
 
@@ -2349,11 +2349,11 @@ def save_jkey_validation_to_excel(jkey, status, detail):
         ws = wb.sheets[SHEET_NAME]
 
         # Keep the last captured candidate for audit/troubleshooting.
-        ws.range("A20").value = "WEB_JKEY"
-        ws.range("A21").value = "LAST_CAPTURED_WEB_JKEY"
-        ws.range("A22").value = "WEB_JKEY_STATUS"
-        ws.range("A23").value = "WEB_JKEY_CHECKED_AT"
-        ws.range("A24").value = "WEB_JKEY_VALIDATION_DETAILS"
+        ws.range("A30").value = "WEB_JKEY"
+        ws.range("A31").value = "LAST_CAPTURED_WEB_JKEY"
+        ws.range("A32").value = "WEB_JKEY_STATUS"
+        ws.range("A33").value = "WEB_JKEY_CHECKED_AT"
+        ws.range("A34").value = "WEB_JKEY_VALIDATION_DETAILS"
 
         ws.range("B21").value = jkey
         ws.range("B22").value = status
@@ -2361,15 +2361,15 @@ def save_jkey_validation_to_excel(jkey, status, detail):
         ws.range("B24").value = str(detail)[:500]
 
         if status == "VALID":
-            ws.range("B20").value = jkey
-            print("Verified jKey saved to LOGIN!B20.")
+            ws.range("B30").value = jkey
+            print("Verified jKey saved to LOGIN!B30.")
         elif status == "INVALID":
             # Do not leave a known-invalid key in the active-key cell.
-            ws.range("B20").clear_contents()
-            print("Known-invalid jKey cleared from LOGIN!B20.")
+            ws.range("B30").clear_contents()
+            print("Known-invalid jKey cleared from LOGIN!B30.")
         else:
             # UNKNOWN must not overwrite or clear the previously stored key.
-            print("Validation UNKNOWN: LOGIN!B20 left unchanged.")
+            print("Validation UNKNOWN: LOGIN!B30 left unchanged.")
 
         wb.save()
     finally:
@@ -2424,9 +2424,9 @@ def main():
         )
 
         # ----------------------------------------------------
-        # FIRST: VALIDATE THE JKEY ALREADY STORED IN LOGIN!B20
+        # FIRST: VALIDATE THE JKEY ALREADY STORED IN LOGIN!B30
         # ----------------------------------------------------
-        print("\nChecking existing jKey in Excel LOGIN!B20 before browser automation...")
+        print("\nChecking existing jKey in Excel LOGIN!B30 before browser automation...")
         existing_jkey = read_existing_jkey_from_excel()
 
         if existing_jkey:
@@ -2455,7 +2455,7 @@ def main():
                 print("\nExisting jKey status is UNKNOWN. It is not confirmed valid.")
                 print("Continuing with browser automation to capture and validate a fresh jKey...")
         else:
-            print("No existing jKey found in LOGIN!B20. Starting browser login and capture...")
+            print("No existing jKey found in LOGIN!B30. Starting browser login and capture...")
 
         # Only create/update the extension and start Chrome automation
         # after the stored jKey is missing, invalid, expired, or unconfirmed.
@@ -2591,7 +2591,7 @@ def main():
                 save_jkey_validation_to_excel(captured_jkey, status, detail)
 
                 if status == "VALID":
-                    print("\nSUCCESS: jKey is VALID and saved in Excel LOGIN!B20.")
+                    print("\nSUCCESS: jKey is VALID and saved in Excel LOGIN!B30.")
                     delete_screenshot_folder_after_success()
                     break
 
@@ -2638,7 +2638,7 @@ def main():
             if jkey_event.wait(JKEY_TIMEOUT) and captured_jkey:
                 continue
 
-            print("No jKey yet. Keeping Excel B20 unchanged; preparing another automatic retry.")
+            print("No jKey yet. Keeping Excel B30 unchanged; preparing another automatic retry.")
             print(f"Shoonya requests observed by extension so far: {candidate_request_count}")
             if jkey_diagnostics:
                 print("Latest safe request diagnostics:")
