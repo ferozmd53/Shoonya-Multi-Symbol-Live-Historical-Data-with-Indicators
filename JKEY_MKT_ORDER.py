@@ -2355,10 +2355,10 @@ def save_jkey_validation_to_excel(jkey, status, detail):
         ws.range("A33").value = "WEB_JKEY_CHECKED_AT"
         ws.range("A34").value = "WEB_JKEY_VALIDATION_DETAILS"
 
-        ws.range("B21").value = jkey
-        ws.range("B22").value = status
-        ws.range("B23").value = time.strftime("%Y-%m-%d %H:%M:%S")
-        ws.range("B24").value = str(detail)[:500]
+        ws.range("B31").value = jkey
+        ws.range("B32").value = status
+        ws.range("B33").value = time.strftime("%Y-%m-%d %H:%M:%S")
+        ws.range("B34").value = str(detail)[:500]
 
         if status == "VALID":
             ws.range("B30").value = jkey
@@ -2375,7 +2375,7 @@ def save_jkey_validation_to_excel(jkey, status, detail):
     finally:
         pass
 
-    print("Last captured jKey and validation status saved in LOGIN!B21:B24.")
+    print("Last captured jKey and validation status saved in LOGIN!B31:B34.")
     print("jKey values are hidden in the console.")
 
 
