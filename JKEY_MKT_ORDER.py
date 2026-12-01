@@ -1,6 +1,7 @@
 
 import time
 import json
+import requests
 import threading
 import os
 import shutil
@@ -28,7 +29,7 @@ from NorenRestApiPy.NorenApi import NorenApi
 # ============================================================
 
 BASE_DIR = Path(__file__).resolve().parent
-EXCEL_FILE = BASE_DIR / "symbols.xlsx"
+EXCEL_FILE = BASE_DIR / "VII_CLASS.xlsm"
 SHEET_NAME = "LOGIN"
 
 EXT_DIR = BASE_DIR / "shoonya_jkey_extension"
@@ -2247,87 +2248,102 @@ def read_existing_jkey_from_excel():
 # VALIDATE WEB JKEY USING SHOONYA WEB TERMINAL SESSION
 # ============================================================
 
+class ShoonyaApiPy(NorenApi):
+    def __init__(self):
+        NorenApi.__init__(self,
+            host='https://trade.shoonya.com/NorenWClientWeb/',
+            websocket='wss://trade.shoonya.com/NorenWSWeb/')
+
+    def get_app_key_data(self, user_id):
+        payload = (
+            'jData=' + json.dumps({"app_key": f"{user_id}_U"})
+            + f'&jKey={self._NorenApi__susertoken}'
+        )
+        r = requests.post(
+            'https://trade.shoonya.com/NorenWClientWeb/GetAppKeyData',
+            data=payload,
+            timeout=15
+        )
+        return r.json()
+
+
+# Filled by validate_web_jkey and written to Excel by save_jkey_validation_to_excel.
+last_validation_info = {"stat": "", "ip": ""}
+
+
 def validate_web_jkey(user_id, password, jkey):
 
-    """Validate the captured browser jKey using a read-only Order Book call.
+    """Validate the captured browser jKey with the GetAppKeyData web call.
 
-    Important: NorenRestApiPy.get_order_book() may return None for a
-    non-list/error response. None is UNKNOWN, not proof of an expired key.
-    A list response means the web session was accepted by Shoonya.
+    VALID   = stat "Ok".
+    INVALID = Not_Ok with a session-expired style message.
+    UNKNOWN = network error or an odd reply (never treated as INVALID).
+    Side effect: last_validation_info gets the stat text and the IP address(es).
     """
 
-    print("\nChecking captured web jKey with Shoonya Order Book...")
+    print("\nChecking captured web jKey with Shoonya GetAppKeyData...")
+
+    last_validation_info["stat"] = ""
+    last_validation_info["ip"] = ""
+
+    invalid_markers = (
+        "INVALID SESSION", "SESSION EXPIRED", "INVALID SESSION KEY",
+        "SESSION NOT FOUND", "INVALID TOKEN", "TOKEN EXPIRED"
+    )
 
     try:
-        api = NorenApi(
-            host="https://trade.shoonya.com/NorenWClientWeb/",
-            websocket="wss://trade.shoonya.com/NorenWSWeb/"
-        )
+        api = ShoonyaApiPy()
+        api.set_session(userid=user_id, password=password, usertoken=jkey)
 
-        api.set_session(user_id, password, jkey)
-
-        # The SDK can occasionally return None while the server/session is
-        # still responding. Retry a small number of times, but never call
-        # None an invalid session.
-        last_response_type = "No response"
+        last_detail = "No response"
         for attempt in range(1, 4):
-            result = api.get_order_book()
-            last_response_type = type(result).__name__
-
-            if isinstance(result, list):
-                print("RESULT: VALID")
-                print("Shoonya returned an Order Book list response.")
-                return "VALID", "Order Book list response received"
-
-            if isinstance(result, dict):
-                stat = str(result.get("stat", "")).strip().upper()
-                message = str(
-                    result.get("emsg") or result.get("message") or result
-                )
-                message_upper = message.upper()
-
-                if stat == "OK":
-                    print("RESULT: VALID")
-                    return "VALID", message[:500]
-
-                invalid_markers = (
-                    "INVALID SESSION", "SESSION EXPIRED",
-                    "INVALID SESSION KEY", "SESSION NOT FOUND",
-                    "INVALID TOKEN", "TOKEN EXPIRED"
-                )
-                if any(marker in message_upper for marker in invalid_markers):
-                    print("RESULT: INVALID / EXPIRED")
-                    return "INVALID", message[:500]
-
-                print("Shoonya returned a response that does not confirm validity.")
-                print("Response:", message[:500])
-                return "UNKNOWN", message[:500]
-
-            if result is None:
-                print(
-                    f"Order Book returned None (attempt {attempt}/3). "
-                    "This is UNKNOWN, not automatically invalid."
-                )
+            try:
+                result = api.get_app_key_data(user_id)
+            except Exception as exc:
+                last_detail = f"{type(exc).__name__}: {exc}"
+                print(f"GetAppKeyData failed (attempt {attempt}/3): {type(exc).__name__}")
                 if attempt < 3:
                     time.sleep(2)
                 continue
 
-            print("Unexpected response type:", last_response_type)
-            return "UNKNOWN", f"Unexpected response type: {last_response_type}"
+            if not isinstance(result, dict):
+                print("Unexpected response type:", type(result).__name__)
+                return "UNKNOWN", f"Unexpected response type: {type(result).__name__}"
 
-        return "UNKNOWN", "Order Book returned None after 3 attempts"
+            stat = str(result.get("stat", "")).strip()
+            message = str(result.get("emsg") or result.get("message") or "")
+            last_validation_info["stat"] = (
+                stat if not message else f"{stat}: {message}"
+            )[:200]
+
+            ips = []
+            raw_ips = result.get("ipaddr")
+            if isinstance(raw_ips, list):
+                for item in raw_ips:
+                    value = item.get("ipaddr") if isinstance(item, dict) else item
+                    if value:
+                        ips.append(str(value))
+            elif raw_ips:
+                ips.append(str(raw_ips))
+            last_validation_info["ip"] = ", ".join(ips)
+
+            if stat.upper() == "OK":
+                print("RESULT: VALID")
+                print("stat:", stat, "| ip:", last_validation_info["ip"] or "-")
+                return "VALID", "GetAppKeyData stat Ok"
+
+            if any(m in message.upper() for m in invalid_markers):
+                print("RESULT: INVALID / EXPIRED")
+                return "INVALID", message[:500]
+
+            print("Shoonya returned a response that does not confirm validity.")
+            print("Response:", (message or stat)[:500])
+            return "UNKNOWN", (message or stat)[:500]
+
+        return "UNKNOWN", last_detail[:500]
 
     except Exception as exc:
         message = f"{type(exc).__name__}: {exc}"
-        message_upper = message.upper()
-        invalid_markers = (
-            "INVALID SESSION", "SESSION EXPIRED", "INVALID SESSION KEY",
-            "SESSION NOT FOUND", "INVALID TOKEN", "TOKEN EXPIRED"
-        )
-        if any(marker in message_upper for marker in invalid_markers):
-            print("RESULT: INVALID / EXPIRED")
-            return "INVALID", message[:500]
-
         print("RESULT: UNKNOWN - VALIDATION ERROR")
         print(message)
         return "UNKNOWN", message[:500]
@@ -2353,12 +2369,16 @@ def save_jkey_validation_to_excel(jkey, status, detail):
         ws.range("A31").value = "LAST_CAPTURED_WEB_JKEY"
         ws.range("A32").value = "WEB_JKEY_STATUS"
         ws.range("A33").value = "WEB_JKEY_CHECKED_AT"
-        ws.range("A34").value = "WEB_JKEY_VALIDATION_DETAILS"
+        ws.range("A34").value = "WEB_JKEY_STAT"
+        ws.range("A35").value = "WEB_JKEY_IP"
 
         ws.range("B31").value = jkey
         ws.range("B32").value = status
         ws.range("B33").value = time.strftime("%Y-%m-%d %H:%M:%S")
-        ws.range("B34").value = str(detail)[:500]
+        ws.range("B34").value = (
+            last_validation_info.get("stat") or str(detail)[:500]
+        )
+        ws.range("B35").value = last_validation_info.get("ip", "")
 
         if status == "VALID":
             ws.range("B30").value = jkey
@@ -2375,7 +2395,7 @@ def save_jkey_validation_to_excel(jkey, status, detail):
     finally:
         pass
 
-    print("Last captured jKey and validation status saved in LOGIN!B31:B34.")
+    print("Last captured jKey and validation status saved in LOGIN!B31:B35.")
     print("jKey values are hidden in the console.")
 
 
@@ -2430,7 +2450,7 @@ def main():
         existing_jkey = read_existing_jkey_from_excel()
 
         if existing_jkey:
-            print("Existing jKey found. Checking it with Shoonya web Order Book...")
+            print("Existing jKey found. Checking it with Shoonya GetAppKeyData...")
             existing_status, existing_detail = validate_web_jkey(
                 user_id,
                 password,
@@ -2586,7 +2606,7 @@ def main():
             # A captured key is not accepted until the read-only Order Book
             # check confirms it. UNKNOWN is retried; INVALID starts a new login.
             if jkey_event.is_set() and captured_jkey:
-                print("\nA jKey candidate has arrived. Validating it with Order Book...")
+                print("\nA jKey candidate has arrived. Validating it with GetAppKeyData...")
                 status, detail = validate_web_jkey(user_id, password, captured_jkey)
                 save_jkey_validation_to_excel(captured_jkey, status, detail)
 
