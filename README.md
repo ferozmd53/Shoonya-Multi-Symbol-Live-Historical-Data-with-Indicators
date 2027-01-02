@@ -39,11 +39,13 @@ Google Chrome, captures a new one and saves it to `B30`. Do not touch the mouse 
 Capture needs its Chrome extension. The first capture run creates the folder `shoonya_jkey_extension`.
 Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and select that folder.
 
-### 2. Place a market order with the jKey
-Edit the ORDER settings at the top of `market_order_web.py`, then:
+### 2. Market orders from Excel rows
 ```bash
 python market_order_web.py
 ```
-It shows the order and sends it only after you type `YES`.
+In sheet `symbols`, fill quantity (`O`) and CNC / MIS / NRML (`Q`), then type `BUY` in `P` or `SELL` in `U`.
+The order is sent at once, without confirmation, and only once per row. To repeat it, clear the
+status and order number cells (`S`,`T` for buy, `X`,`Y` for sell). Do not run `run.py` at the same time.
+Rows that already say BUY or SELL with an empty status are sent as soon as the script starts.
 
 Never upload your workbook or code while it contains your password, TOTP secret, jKey or tokens.
